@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { SHEETS, PROD_KEYS } from '../../constants/schema';
-import { parseDateVal, fmtDate, cell, formatYMD } from '../../utils/formatters';
+import { parseDateVal, fmtDate, formatStartTime, getStartTimeMinutes, cell, formatYMD } from '../../utils/formatters';
 import { Search, Database } from 'lucide-react';
 
 export default function DataTableView({
@@ -56,6 +56,9 @@ export default function DataTableView({
         const da = parseDateVal(va)?.getTime() || 0;
         const db = parseDateVal(vb)?.getTime() || 0;
         return (da - db) * sortDir;
+      }
+      if (sortCol === cfg.i?.start_time || sortCol === cfg.i?.finish_time) {
+        return (getStartTimeMinutes(va) - getStartTimeMinutes(vb)) * sortDir;
       }
       return String(va || '').localeCompare(String(vb || ''), 'id') * sortDir;
     });
@@ -160,20 +163,25 @@ export default function DataTableView({
               ) : (
                 paginatedRows.map((r, idx) => (
                   <tr key={idx} onClick={() => onSelectRow?.(activeKey, r)} className="cursor-pointer">
-                    {visibleCols.map((ci) => (
-                      <td
-                        key={ci}
-                        className={`whitespace-nowrap ${
-                          ci === cfg.i.date
-                            ? 'text-blue-600 dark:text-cyan-300 font-semibold'
-                            : ci === cfg.i.id
-                            ? 'font-bold text-slate-900 dark:text-white'
-                            : ''
-                        }`}
-                      >
-                        {ci === cfg.i.date ? fmtDate(r[ci]) : r[ci] || '—'}
-                      </td>
-                    ))}
+                    {visibleCols.map((ci) => {
+                      const isTimeCol = ci === cfg.i?.start_time || ci === cfg.i?.finish_time;
+                      return (
+                        <td
+                          key={ci}
+                          className={`whitespace-nowrap ${
+                            ci === cfg.i.date
+                              ? 'text-blue-600 dark:text-cyan-300 font-semibold'
+                              : isTimeCol
+                              ? 'font-mono tabular-nums'
+                              : ci === cfg.i.id
+                              ? 'font-bold text-slate-900 dark:text-white'
+                              : ''
+                          }`}
+                        >
+                          {ci === cfg.i.date ? fmtDate(r[ci]) : isTimeCol ? formatStartTime(r[ci]) : r[ci] || '—'}
+                        </td>
+                      );
+                    })}
                   </tr>
                 ))
               )}

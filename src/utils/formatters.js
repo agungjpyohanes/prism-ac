@@ -110,16 +110,157 @@ export const getRowJobCategory = (r) => {
   return jopCat(jopName);
 };
 
-// Format Jam / Timestamp Mulai (misal: "2026-09-03T10:51:40Z" -> "10:51")
-export const fmtStartTime = (val) => {
-  if (!val || val === '-' || String(val).toUpperCase() === 'NULL') return '—';
+const isEmptyTimeVal = (val) => {
+  if (val === null || val === undefined) return true;
   const s = String(val).trim();
-  if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) return s.substring(0, 5);
-  const parsed = parseDateVal(val);
-  if (!parsed || isNaN(parsed.getTime())) return s;
-  const hours = String(parsed.getHours()).padStart(2, '0');
-  const minutes = String(parsed.getMinutes()).padStart(2, '0');
-  return `${hours}:${minutes}`;
+  if (!s) return true;
+  const upper = s.toUpperCase();
+  return s === '-' || s === '—' || upper === 'NULL' || upper === 'UNDEFINED';
+};
+
+export const isMidnightDefaultTimestamp = (val) => {
+  if (!val) return false;
+  return /[T ]00:00:00/.test(String(val).trim());
+};
+
+const formatJakartaHHmm = (dateObj) => {
+  const formatted = new Intl.DateTimeFormat('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    hourCycle: 'h23',
+    timeZone: 'Asia/Jakarta'
+  }).format(dateObj);
+  return formatted.replace(/\./g, ':').replace(/^24:/, '00:');
+};
+
+// Format Jam / Timestamp Mulai & Selesai yang aman dari bug 00:00 & pergeseran timezone
+export const formatStartTime = (val) => {
+  if (isEmptyTimeVal(val)) return '—';
+
+  if (val instanceof Date) {
+    if (isNaN(val.getTime())) return '—';
+    if (val.getUTCFullYear() === 1899) {
+      return `${String(val.getUTCHours()).padStart(2, '0')}:${String(val.getUTCMinutes()).padStart(2, '0')}`;
+    }
+    return formatJakartaHHmm(val);
+  }
+
+  const s = String(val).trim();
+
+  // 1. Epoch default Google Sheets (1899-12-30 / 1899-12-31): ambil langsung jam-menit tanpa offset timezone
+  if (/^1899-12-3[01]/.test(s)) {
+    const isoTimeMatch = s.match(/[T ](\d{1,2}):(\d{2})/);
+    if (isoTimeMatch) {
+      const hh = Number(isoTimeMatch[1]);
+      const mm = Number(isoTimeMatch[2]);
+      if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+        return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+      }
+    }
+    return '—';
+  }
+
+  // 2. ISO timestamp / YYYY-MM-DD HH:mm:ss
+  if (/^\d{4}[/-]\d{1,2}[/-]\d{1,2}/.test(s)) {
+    const isoTimeMatch = s.match(/[T ](\d{1,2}):(\d{2})/);
+    if (!isoTimeMatch) return '—';
+
+    const hasTz = /(?:Z|[+-]\d{2}(?::?\d{2})?|GMT|UTC)$/i.test(s);
+    if (hasTz) {
+      let normalized = s.includes(' ') && !s.includes('T') ? s.replace(' ', 'T') : s;
+      normalized = normalized.replace(/([+-]\d{2})$/, '$1:00');
+      const d = new Date(normalized);
+      if (!isNaN(d.getTime())) {
+        return formatJakartaHHmm(d);
+      }
+    }
+
+    const hh = Number(isoTimeMatch[1]);
+    const mm = Number(isoTimeMatch[2]);
+    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+      return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+    }
+    return '—';
+  }
+
+  // 3. Tanggal DD/MM/YYYY atau DD-MM-YYYY dengan opsional jam
+  if (/^\d{1,2}[/-]\d{1,2}[/-]\d{4}/.test(s)) {
+    const dtTimeMatch = s.match(/[T ](\d{1,2})[:.](\d{2})/);
+    if (dtTimeMatch) {
+      const hh = Number(dtTimeMatch[1]);
+      const mm = Number(dtTimeMatch[2]);
+      if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+        return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+      }
+    }
+    return '—';
+  }
+
+  // 4. String jam langsung ("08:15:00", "8:15", "08.15", dll) tanpa melewati new Date()
+  if (!/^\d+\.\d{3,}$/.test(s)) {
+    const directMatch = s.match(/(\d{1,2})[:.](\d{2})/);
+    if (directMatch) {
+      const hh = Number(directMatch[1]);
+      const mm = Number(directMatch[2]);
+      if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+        return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+      }
+    }
+  }
+
+  // 5. Fallback string Date JS lainnya
+  const parsed = new Date(s);
+  if (!isNaN(parsed.getTime())) {
+    return formatJakartaHHmm(parsed);
+  }
+
+  return '—';
+};
+
+export const fmtStartTime = formatStartTime;
+
+// Pembacaan fallback field: row.start_time || row.jam_mulai || row.created_at (skip midnight default T00:00:00 pada created_at)
+export const getRowStartTime = (row, cfg) => {
+  if (!row) return '';
+  if (Array.isArray(row)) {
+    const idx = cfg?.i?.start_time;
+    const val = idx !== undefined && idx !== null && idx >= 0 ? row[idx] : '';
+    return isEmptyTimeVal(val) ? '' : val;
+  }
+  if (typeof row === 'object') {
+    const readKey = (targetKey) => {
+      if (row[targetKey] !== undefined && row[targetKey] !== null) return row[targetKey];
+      const foundKey = Object.keys(row).find((k) => k.toLowerCase() === targetKey);
+      return foundKey ? row[foundKey] : undefined;
+    };
+
+    const startTime = readKey('start_time');
+    if (!isEmptyTimeVal(startTime)) return startTime;
+
+    const jamMulai = readKey('jam_mulai');
+    if (!isEmptyTimeVal(jamMulai)) return jamMulai;
+
+    const createdAt = readKey('created_at');
+    if (!isEmptyTimeVal(createdAt) && !isMidnightDefaultTimestamp(createdAt)) {
+      return createdAt;
+    }
+
+    const idx = cfg?.i?.start_time;
+    if (idx !== undefined && idx !== null && idx >= 0) {
+      const fallback = cell(row, idx, '');
+      return isEmptyTimeVal(fallback) ? '' : fallback;
+    }
+  }
+  return '';
+};
+
+// Konversi jam terformat HH:mm ke menit dari awal hari (HH * 60 + mm) untuk sorting
+export const getStartTimeMinutes = (val) => {
+  const formatted = formatStartTime(val);
+  const m = formatted.match(/^(\d{2}):(\d{2})$/);
+  if (!m) return -1;
+  return Number(m[1]) * 60 + Number(m[2]);
 };
 
 // Agregasi Penghitung (Count By)

@@ -223,19 +223,23 @@ export default function KpiPrintDocument({ personil, period, allPersonnel = [] }
                     <td className="py-0.5 text-right font-mono font-semibold text-emerald-700">{counts.HDOK || 0}x</td>
                   </tr>
                   <tr className="border-b border-slate-200">
-                    <td className="py-0.5 text-slate-600">Hari Libur / Off (OFF) &bull; Cuti (CUTI)</td>
-                    <td className="py-0.5 text-right font-mono text-slate-700">{counts.OFF || 0}x &bull; {counts.CUTI || 0}x</td>
+                    <td className="py-0.5 text-slate-600">Hari Libur / Off (OFF: 0 pts)</td>
+                    <td className="py-0.5 text-right font-mono text-slate-700">{counts.OFF || 0}x</td>
                   </tr>
                   <tr className="border-b border-slate-200">
-                    <td className="py-0.5 text-slate-600">Terlambat &gt; 3 mnt (HDTL: -10 pts)</td>
+                    <td className="py-0.5 text-slate-600">Cuti Tahunan / Resmi (CUTI: -10 pts)</td>
+                    <td className="py-0.5 text-right font-mono text-rose-700 font-semibold">{counts.CUTI || 0}x</td>
+                  </tr>
+                  <tr className="border-b border-slate-200">
+                    <td className="py-0.5 text-slate-600">Terlambat &gt; 3 mnt (HDTL: -5 pts)</td>
                     <td className="py-0.5 text-right font-mono text-rose-700 font-semibold">{counts.HDTL || 0}x</td>
                   </tr>
                   <tr className="border-b border-slate-200">
-                    <td className="py-0.5 text-slate-600">Jam Kurang / Telat &gt; 1 jam (JKKR: -15 pts)</td>
+                    <td className="py-0.5 text-slate-600">Jam Kurang / Telat &gt; 1 jam (JKKR: -5 pts)</td>
                     <td className="py-0.5 text-right font-mono text-rose-700 font-semibold">{counts.JKKR || 0}x</td>
                   </tr>
                   <tr className="border-b border-slate-200">
-                    <td className="py-0.5 text-slate-600">Izin Sakit Dokter (IZSK: -10 pts)</td>
+                    <td className="py-0.5 text-slate-600">Izin Sakit Dokter (IZSK: -5 pts)</td>
                     <td className="py-0.5 text-right font-mono text-rose-700 font-semibold">{counts.IZSK || 0}x</td>
                   </tr>
                   <tr className="border-b border-slate-200">
@@ -361,13 +365,13 @@ export default function KpiPrintDocument({ personil, period, allPersonnel = [] }
           </div>
           <div className="grid grid-cols-5 gap-x-2 gap-y-0.5 font-mono text-[7.5px]">
             <span><b>HDOK</b>: Tepat (0)</span>
-            <span><b>HDTL</b>: Telat (-10)</span>
-            <span><b>JKKR</b>: Kurang (-15)</span>
-            <span><b>IZSK</b>: Sakit (-10)</span>
+            <span><b>HDTL</b>: Telat (-5)</span>
+            <span><b>JKKR</b>: Kurang (-5)</span>
+            <span><b>IZSK</b>: Sakit (-5)</span>
+            <span><b>CUTI</b>: Cuti (-10)</span>
             <span><b>IZRS</b>: Izin (-25)</span>
             <span><b>ALPA</b>: Alpa (-75)</span>
             <span><b>OFF</b>: Libur (0)</span>
-            <span><b>CUTI</b>: Cuti (0)</span>
             <span><b>LMBR</b>: Lembur (0)</span>
             <span><b>TARGET</b>: &le;0.5%</span>
           </div>

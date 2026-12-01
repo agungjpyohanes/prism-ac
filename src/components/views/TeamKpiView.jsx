@@ -44,12 +44,12 @@ ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend,
 // Penalti Poin Absensi per Kode Kehadiran
 const ATTENDANCE_PENALTIES = {
   HDOK: 0,   // Hadir Tepat Waktu
-  HDTL: 10,  // Hadir Terlambat > 3 mnt (-10)
-  JKKR: 15,  // Jam Kerja Kurang / Telat > 1 jam (-15)
-  IZSK: 10,  // Izin Sakit dgn Surat Dokter (-10)
+  HDTL: 5,   // Hadir Terlambat > 3 mnt (-5)
+  JKKR: 5,   // Jam Kerja Kurang / Telat > 1 jam (-5)
+  IZSK: 5,   // Izin Sakit dgn Surat Dokter (-5)
   IZRS: 25,  // Izin Resmi / Dispensasi (-25)
   ALPA: 75,  // Alpa / Mangkir (-75)
-  CUTI: 0,   // Cuti Tahunan / Resmi (0)
+  CUTI: 10,  // Cuti Tahunan / Resmi (-10)
   OFF: 0,    // Libur Shift / Tgl Merah (0)
   LMBR: 0    // Lembur (0)
 };
@@ -651,15 +651,16 @@ export default function TeamKpiView({ data = {}, user, period, onOpenList, onToa
       const countIZSK = attStat.counts?.IZSK || 0;
       const countIZRS = attStat.counts?.IZRS || 0;
       const countALPA = attStat.counts?.ALPA || 0;
+      const countCUTI = attStat.counts?.CUTI || 0;
       const countLMBR = attStat.counts?.LMBR || 0;
 
       const totalHariKerja = countHDOK + countHDTL + countJKKR + countIZSK + countIZRS + countALPA + countLMBR;
-      const poinPengurangan = (countHDTL * 10) + (countJKKR * 15) + (countIZSK * 10) + (countIZRS * 25) + (countALPA * 75);
+      const poinPengurangan = (countHDTL * 5) + (countJKKR * 5) + (countIZSK * 5) + (countCUTI * 10) + (countIZRS * 25) + (countALPA * 75);
 
       let skorKedisiplinan = 0;
       if (totalHariKerja === 0) {
         skorKedisiplinan = 0;
-      } else if (poinPengurangan === 0 || countHDOK === totalHariKerja) {
+      } else if (poinPengurangan === 0) {
         skorKedisiplinan = 100;
       } else {
         skorKedisiplinan = Math.max(0, 100 - poinPengurangan);

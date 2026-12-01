@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { X, Search, ArrowUpDown, Layers, ChevronLeft, ChevronRight } from 'lucide-react';
 import { SHEETS } from '../../constants/schema';
-import { cell, fmtDate, fmtStartTime, getRowJobCategory, getStatusBadgeClass, getCategoryBadgeClass } from '../../utils/formatters';
+import { cell, fmtDate, formatStartTime, getRowStartTime, getStartTimeMinutes, getRowJobCategory, getStatusBadgeClass, getCategoryBadgeClass } from '../../utils/formatters';
 
 export default function JobDetailModal({
   title = 'Daftar Job Aktif (WIP)',
@@ -64,13 +64,20 @@ export default function JobDetailModal({
   // Sorting
   const sortedRows = useMemo(() => {
     return [...filteredRows].sort((a, b) => {
+      if (sortCol === cfg.i.start_time) {
+        const mA = getStartTimeMinutes(getRowStartTime(a, cfg));
+        const mB = getStartTimeMinutes(getRowStartTime(b, cfg));
+        if (mA < mB) return sortAsc ? -1 : 1;
+        if (mA > mB) return sortAsc ? 1 : -1;
+        return 0;
+      }
       let vA = cell(a, sortCol);
       let vB = cell(b, sortCol);
       if (sortCol === cfg.i.category) {
         vA = getRowJobCategory(a);
         vB = getRowJobCategory(b);
       }
-      if (sortCol === cfg.i.date || sortCol === cfg.i.start_time) {
+      if (sortCol === cfg.i.date) {
         vA = new Date(vA).getTime() || 0;
         vB = new Date(vB).getTime() || 0;
       }
@@ -280,7 +287,7 @@ export default function JobDetailModal({
                     const noJopVal = cell(row, cfg.i.job_no);
                     const fileNoVal = cell(row, cfg.i.file_no);
                     const statusVal = cell(row, cfg.i.status) || 'ANTRI';
-                    const startTimeVal = cell(row, cfg.i.start_time);
+                    const startTimeVal = getRowStartTime(row, cfg);
                     const dateVal = cell(row, cfg.i.date);
                     const catVal = getRowJobCategory(row);
 
@@ -323,8 +330,8 @@ export default function JobDetailModal({
                         </td>
 
                         {/* 7. START TIME */}
-                        <td className="whitespace-nowrap text-xs font-mono text-slate-600 dark:text-slate-300">
-                          {fmtStartTime(startTimeVal)}
+                        <td className="whitespace-nowrap text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                          {formatStartTime(startTimeVal)}
                         </td>
 
                         {/* 8. DATE */}

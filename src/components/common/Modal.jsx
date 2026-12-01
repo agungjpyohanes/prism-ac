@@ -1,7 +1,7 @@
 import React from 'react';
 import { X, ArrowLeft } from 'lucide-react';
 import { SHEETS } from '../../constants/schema';
-import { fmtDate, fmtStartTime, parseDateVal, hexA, cell, getStatusBadgeClass, getCategoryBadgeClass } from '../../utils/formatters';
+import { fmtDate, formatStartTime, getRowStartTime, parseDateVal, hexA, cell, getStatusBadgeClass, getCategoryBadgeClass } from '../../utils/formatters';
 import JobDetailModal from './JobDetailModal';
 
 export default function Modal({ modalState, onClose, onSelectRow, onBack }) {
@@ -107,15 +107,17 @@ export default function Modal({ modalState, onClose, onSelectRow, onBack }) {
           {type === 'detail' && row && cfg && (
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3.5 bg-slate-50 dark:bg-slate-900/60 p-5 rounded-2xl border border-slate-200 dark:border-slate-800">
               {cfg.headers.map((h, i) => {
-                const v = row[i];
+                const v = Array.isArray(row) ? row[i] : (row?.[h] ?? row?.[i]);
                 const isDate = i === cfg.i?.date;
                 const isStartTime = i === cfg.i?.start_time;
+                const isFinishTime = i === cfg.i?.finish_time;
                 const isStatus = i === cfg.i?.status;
                 const isCat = i === cfg.i?.category;
                 
                 let valDisplay = (v == null || v === '' || String(v).toUpperCase() === 'NULL') ? <span className="text-slate-400 dark:text-slate-500">—</span> : String(v);
                 if (isDate) valDisplay = fmtDate(parseDateVal(v));
-                if (isStartTime) valDisplay = fmtStartTime(v);
+                if (isStartTime) valDisplay = <span className="font-mono tabular-nums">{formatStartTime(getRowStartTime(row, cfg))}</span>;
+                if (isFinishTime) valDisplay = <span className="font-mono tabular-nums">{formatStartTime(v)}</span>;
                 if (isStatus) valDisplay = <span className={`badge ${getStatusBadgeClass(v)} font-bold`}>{v || 'ANTRI'}</span>;
                 if (isCat) valDisplay = <span className={`badge ${getCategoryBadgeClass(v)} font-bold`}>{v}</span>;
 

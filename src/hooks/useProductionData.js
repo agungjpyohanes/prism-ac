@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { fetchAllRows } from '../services/supabase';
 import { SHEETS, ALL_KEYS } from '../constants/schema';
+import { getRowStartTime } from '../utils/formatters';
 
 function mapRowToMatrix(key, row) {
   if (!row) return [];
@@ -120,7 +121,7 @@ function mapRowToMatrix(key, row) {
 
   const cfg = SHEETS[key];
   if (cfg && cfg.headers) {
-    return cfg.headers.map((h) => findVal(h));
+    return cfg.headers.map((h) => (h === 'start_time' ? getRowStartTime(row, cfg) : findVal(h)));
   }
 
   return Object.values(row);

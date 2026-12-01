@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { SHEETS, FORMS } from '../../constants/schema';
-import { cell, fmtDate, jopCat, getStatusBadgeClass, getCategoryBadgeClass, getChartTheme, formatYMD } from '../../utils/formatters';
+import { cell, fmtDate, formatStartTime, getRowStartTime, getStartTimeMinutes, jopCat, getStatusBadgeClass, getCategoryBadgeClass, getChartTheme, formatYMD } from '../../utils/formatters';
 import { Bar, Doughnut } from 'react-chartjs-2';
 import {
   Chart as ChartJS,
@@ -194,6 +194,13 @@ export default function OverviewView({ data = {}, period, onOpenList, onSelectRo
   // Sorting
   const sorted = useMemo(() => {
     return [...filtered].sort((a, b) => {
+      if (sortCol === cfg.i.start_time) {
+        const mA = getStartTimeMinutes(getRowStartTime(a, cfg));
+        const mB = getStartTimeMinutes(getRowStartTime(b, cfg));
+        if (mA < mB) return sortAsc ? -1 : 1;
+        if (mA > mB) return sortAsc ? 1 : -1;
+        return 0;
+      }
       let vA = cell(a, sortCol);
       let vB = cell(b, sortCol);
       if (sortCol === cfg.i.date) {
@@ -704,6 +711,24 @@ export default function OverviewView({ data = {}, period, onOpenList, onSelectRo
                             <span className={`badge ${getStatusBadgeClass(str)} font-bold`}>
                               {str}
                             </span>
+                          </td>
+                        );
+                      }
+
+                      // Start Time / Finish Time
+                      if (colIdx === cfg?.i?.start_time) {
+                        const startTimeVal = getRowStartTime(row, cfg);
+                        return (
+                          <td key={colIdx} className="whitespace-nowrap font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                            {formatStartTime(startTimeVal)}
+                          </td>
+                        );
+                      }
+
+                      if (colIdx === cfg?.i?.finish_time) {
+                        return (
+                          <td key={colIdx} className="whitespace-nowrap font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                            {formatStartTime(val)}
                           </td>
                         );
                       }
