@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { fetchAllRows } from '../services/supabase';
 import { SHEETS, ALL_KEYS } from '../constants/schema';
-import { getRowStartTime } from '../utils/formatters';
+import { getRowStartTime, isSpreadsheetEpochDate } from '../utils/formatters';
 
 function mapRowToMatrix(key, row) {
   if (!row) return [];
@@ -121,6 +121,19 @@ function mapRowToMatrix(key, row) {
 
   const cfg = SHEETS[key];
   if (cfg && cfg.headers) {
+    if (key === 'job_active') {
+      // Untuk job_active, date tidak boleh fallback ke created_at atau start_time, dan epoch 1899-12-30 diabaikan
+      const readJobActiveDate = () => {
+        const rawDate = row.date ?? row.tanggal ?? row.tgl ?? '';
+        if (rawDate === null || rawDate === undefined || isSpreadsheetEpochDate(rawDate)) return '';
+        return rawDate;
+      };
+      return cfg.headers.map((h) => {
+        if (h === 'start_time') return getRowStartTime(row, cfg);
+        if (h === 'date') return readJobActiveDate();
+        return findVal(h);
+      });
+    }
     return cfg.headers.map((h) => (h === 'start_time' ? getRowStartTime(row, cfg) : findVal(h)));
   }
 

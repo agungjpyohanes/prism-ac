@@ -115,10 +115,13 @@ export default function Modal({ modalState, onClose, onSelectRow, onBack }) {
                 const isCat = i === cfg.i?.category;
                 
                 let valDisplay = (v == null || v === '' || String(v).toUpperCase() === 'NULL') ? <span className="text-slate-400 dark:text-slate-500">—</span> : String(v);
-                if (isDate) valDisplay = fmtDate(parseDateVal(v));
+                if (isDate) valDisplay = fmtDate(v);
                 if (isStartTime) valDisplay = <span className="font-mono tabular-nums">{formatStartTime(getRowStartTime(row, cfg))}</span>;
                 if (isFinishTime) valDisplay = <span className="font-mono tabular-nums">{formatStartTime(v)}</span>;
-                if (isStatus) valDisplay = <span className={`badge ${getStatusBadgeClass(v)} font-bold`}>{v || 'ANTRI'}</span>;
+                if (isStatus) {
+                  const cleanStatus = (v && String(v).trim() !== '-' && String(v).toUpperCase() !== 'NULL') ? v : 'ANTRI';
+                  valDisplay = <span className={`badge ${getStatusBadgeClass(cleanStatus)} font-bold`}>{cleanStatus}</span>;
+                }
                 if (isCat) valDisplay = <span className={`badge ${getCategoryBadgeClass(v)} font-bold`}>{v}</span>;
 
                 return (

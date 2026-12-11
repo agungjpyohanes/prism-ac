@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { X, Search, ArrowUpDown, Layers, ChevronLeft, ChevronRight } from 'lucide-react';
 import { SHEETS } from '../../constants/schema';
-import { cell, fmtDate, formatStartTime, getRowStartTime, getStartTimeMinutes, getRowJobCategory, getStatusBadgeClass, getCategoryBadgeClass } from '../../utils/formatters';
+import { cell, fmtDate, parseDateVal, formatStartTime, getRowStartTime, getStartTimeMinutes, getRowJobCategory, getStatusBadgeClass, getCategoryBadgeClass } from '../../utils/formatters';
 
 export default function JobDetailModal({
   title = 'Daftar Job Aktif (WIP)',
@@ -78,8 +78,8 @@ export default function JobDetailModal({
         vB = getRowJobCategory(b);
       }
       if (sortCol === cfg.i.date) {
-        vA = new Date(vA).getTime() || 0;
-        vB = new Date(vB).getTime() || 0;
+        vA = parseDateVal(cell(a, sortCol, ''))?.getTime() || 0;
+        vB = parseDateVal(cell(b, sortCol, ''))?.getTime() || 0;
       }
       if (vA < vB) return sortAsc ? -1 : 1;
       if (vA > vB) return sortAsc ? 1 : -1;
@@ -132,13 +132,11 @@ export default function JobDetailModal({
                 Job Aktif
               </span>
             </div>
-            {subtitle ? (
-              <p className="text-xs text-blue-600 dark:text-cyan-300 font-medium mt-0.5">{subtitle}</p>
-            ) : (
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
-                Menampilkan <b className="text-blue-600 dark:text-cyan-300">{filteredRows.length.toLocaleString('id-ID')}</b> pekerjaan aktif
-              </p>
-            )}
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+              Menampilkan <b className="text-blue-600 dark:text-cyan-300">{filteredRows.length.toLocaleString('id-ID')}</b> pekerjaan
+              {selectedCategory !== 'SEMUA' ? ` pada lini ${selectedCategory}` : ''}
+              {subtitle && selectedCategory === 'SEMUA' && !search.trim() ? ` (${subtitle})` : ''}
+            </p>
           </div>
           <button
             type="button"
@@ -286,9 +284,10 @@ export default function JobDetailModal({
                     const jopVal = cell(row, cfg.i.job_name);
                     const noJopVal = cell(row, cfg.i.job_no);
                     const fileNoVal = cell(row, cfg.i.file_no);
-                    const statusVal = cell(row, cfg.i.status) || 'ANTRI';
+                    const rawStatus = cell(row, cfg.i.status, '').trim();
+                    const statusVal = (!rawStatus || rawStatus === '-' || rawStatus.toUpperCase() === 'NULL') ? 'ANTRI' : rawStatus;
                     const startTimeVal = getRowStartTime(row, cfg);
-                    const dateVal = cell(row, cfg.i.date);
+                    const dateVal = cell(row, cfg.i.date, '');
                     const catVal = getRowJobCategory(row);
 
                     return (

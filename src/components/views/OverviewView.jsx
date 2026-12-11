@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { SHEETS, FORMS } from '../../constants/schema';
-import { cell, fmtDate, formatStartTime, getRowStartTime, getStartTimeMinutes, jopCat, getStatusBadgeClass, getCategoryBadgeClass, getChartTheme, formatYMD } from '../../utils/formatters';
+import { cell, fmtDate, parseDateVal, formatStartTime, getRowStartTime, getStartTimeMinutes, jopCat, getStatusBadgeClass, getCategoryBadgeClass, getChartTheme } from '../../utils/formatters';
 import { Bar, Doughnut } from 'react-chartjs-2';
 import {
   Chart as ChartJS,
@@ -55,7 +55,39 @@ const isInProgressStatus = (status) => {
   return !isQueueStatus(status);
 };
 
-export default function OverviewView({ data = {}, period, onOpenList, onSelectRow, onToast }) {
+const DEFAULT_JOB_ACTIVE_CFG = {
+  headers: ['id', 'job_name', 'job_no', 'file_no', 'status', 'start_time', 'date', 'category'],
+  i: { id: 0, job_name: 1, jop: 1, job_no: 2, nojop: 2, file_no: 3, status: 4, start_time: 5, date: 6, category: 7 }
+};
+
+// Normalisasi status dari baris job_active
+const getRowStatus = (r, cfg) => {
+  const raw = cell(r, cfg?.i?.status, '').trim();
+  if (!raw || raw === '-' || raw.toUpperCase() === 'NULL') return 'ANTRI';
+  return raw;
+};
+
+// Helper cerdas deteksi Kategori jika kolom category di DB bernilai NULL
+const getRowCategory = (r, cfg) => {
+  const directCat = cell(r, cfg?.i?.category, '').trim();
+  if (directCat && directCat !== '-' && directCat.toUpperCase() !== 'NULL') {
+    return directCat.toUpperCase();
+  }
+
+  // Auto-detect dari prefix ID (FLX -> FLEXO, SCRN -> SCREEN, dst)
+  const idVal = cell(r, cfg?.i?.id, '').toUpperCase();
+  if (idVal.startsWith('FLX')) return 'FLEXO';
+  if (idVal.startsWith('SCRN')) return 'SCREEN';
+  if (idVal.startsWith('CTP')) return 'CTP';
+  if (idVal.startsWith('CTCP')) return 'CTCP';
+  if (idVal.startsWith('ETCH')) return 'ETCHING';
+
+  // Auto-detect dari nama JOP
+  const jopName = cell(r, cfg?.i?.job_name || cfg?.i?.jop, '');
+  return jopCat(jopName);
+};
+
+export default function OverviewView({ data = {}, onOpenList, onSelectRow, onToast }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
@@ -65,76 +97,65 @@ export default function OverviewView({ data = {}, period, onOpenList, onSelectRo
   const [copiedId, setCopiedId] = useState(null);
   const pageSize = 15;
 
-  const cfg = SHEETS.job_active || {
-    headers: ['id', 'job_name', 'job_no', 'file_no', 'status', 'start_time', 'date', 'category'],
-    i: { id: 0, job_name: 1, jop: 1, job_no: 2, nojop: 2, file_no: 3, status: 4, start_time: 5, date: 6, category: 7 }
-  };
+  const cfg = SHEETS.job_active || DEFAULT_JOB_ACTIVE_CFG;
 
-  // Mengambil seluruh data dari tabel job_active
-  const rawRows = data.job_active || [];
-
-  // Helper cerdas deteksi Kategori jika kolom category di DB bernilai NULL
-  const getRowCategory = (r) => {
-    const directCat = cell(r, cfg?.i?.category, '').trim();
-    if (directCat && directCat !== '-' && directCat.toUpperCase() !== 'NULL') {
-      return directCat.toUpperCase();
-    }
-    
-    // Auto-detect dari prefix ID (FLX -> FLEXO, SCRN -> SCREEN, dst)
-    const idVal = cell(r, cfg?.i?.id, '').toUpperCase();
-    if (idVal.startsWith('FLX')) return 'FLEXO';
-    if (idVal.startsWith('SCRN')) return 'SCREEN';
-    if (idVal.startsWith('CTP')) return 'CTP';
-    if (idVal.startsWith('CTCP')) return 'CTCP';
-    if (idVal.startsWith('ETCH')) return 'ETCHING';
-
-    // Auto-detect dari nama JOP
-    const jopName = cell(r, cfg?.i?.job_name || cfg?.i?.jop, '');
-    return jopCat(jopName);
-  };
-
-  // Filter Baris Aktif
-  const filtered = useMemo(() => {
-    const fromStr = period?.from ? formatYMD(period.from) : '';
-    const toStr = period?.to ? formatYMD(period.to) : '';
-
-    return (rawRows || []).filter((r) => {
+  // Seluruh baris valid dari public.job_active (tanpa filter tanggal/periode tersembunyi karena job_active adalah antrean WIP live)
+  const validRows = useMemo(() => {
+    const rawRows = data.job_active || [];
+    return rawRows.filter((r) => {
       if (!r) return false;
       const idVal = cell(r, cfg?.i?.id, '').trim();
       const jopVal = cell(r, cfg?.i?.job_name || cfg?.i?.jop, '').trim();
       const noJopVal = cell(r, cfg?.i?.job_no || cfg?.i?.nojop, '').trim();
+      const fileNoVal = cell(r, cfg?.i?.file_no, '').trim();
 
-      // Skip baris kosong
-      if (!idVal || idVal === '-' || (!jopVal && !noJopVal) || (jopVal === '-' && noJopVal === '-')) return false;
-
-      // Filter Tanggal Periode
-      if (fromStr && toStr) {
-        const itemDate = formatYMD(cell(r, cfg?.i?.date, '') || cell(r, cfg?.i?.start_time, ''));
-        if (itemDate && (itemDate < fromStr || itemDate > toStr)) return false;
+      // Skip baris kosong yang tidak punya ID maupun info pekerjaan
+      if (!idVal || idVal === '-' || idVal.toUpperCase() === 'NULL') return false;
+      if (
+        (!jopVal || jopVal === '-') &&
+        (!noJopVal || noJopVal === '-') &&
+        (!fileNoVal || fileNoVal === '-')
+      ) {
+        return false;
       }
 
+      return true;
+    });
+  }, [data.job_active, cfg]);
+
+  // Filter Baris Aktif berdasarkan kontrol UI (Kategori, Status, Pencarian)
+  const filtered = useMemo(() => {
+    return validRows.filter((r) => {
       // Status Filter
       if (statusFilter !== 'ALL') {
-        const s = cell(r, cfg?.i?.status, '').trim();
-        if (s !== statusFilter) return false;
+        if (getRowStatus(r, cfg).toUpperCase() !== statusFilter.toUpperCase()) return false;
       }
 
       // Kategori Filter
       if (categoryFilter !== 'ALL') {
-        const cat = getRowCategory(r);
-        if (cat !== categoryFilter) return false;
+        const cat = getRowCategory(r, cfg);
+        if (cat.toUpperCase() !== categoryFilter.toUpperCase()) return false;
       }
 
-      // Search Query
+      // Search Query (gunakan field terformat agar epoch 1899-12-30 tidak bocor ke pencarian)
       if (search.trim()) {
         const q = search.toLowerCase();
-        const combined = (cfg?.headers || []).map((_, i) => cell(r, i, '')).join(' ').toLowerCase();
+        const combined = (cfg?.headers || [])
+          .map((_, i) => {
+            if (i === cfg?.i?.start_time) return formatStartTime(getRowStartTime(r, cfg));
+            if (i === cfg?.i?.date) return fmtDate(cell(r, i, ''));
+            if (i === cfg?.i?.status) return getRowStatus(r, cfg);
+            if (i === cfg?.i?.category) return getRowCategory(r, cfg);
+            return cell(r, i, '');
+          })
+          .join(' ')
+          .toLowerCase();
         if (!combined.includes(q)) return false;
       }
 
       return true;
     });
-  }, [rawRows, cfg, period, statusFilter, categoryFilter, search]);
+  }, [validRows, cfg, statusFilter, categoryFilter, search]);
 
   // Statistik & Agregasi Status & Kategori
   const stats = useMemo(() => {
@@ -145,14 +166,13 @@ export default function OverviewView({ data = {}, period, onOpenList, onSelectRo
 
     filtered.forEach((r) => {
       // Hitung Status
-      let s = cell(r, cfg.i.status).trim();
-      if (!s || s === '-' || s.toUpperCase() === 'NULL') s = 'ANTRI';
+      const s = getRowStatus(r, cfg);
       statusCount[s] = (statusCount[s] || 0) + 1;
       if (!statusRows[s]) statusRows[s] = [];
       statusRows[s].push(r);
 
       // Hitung Kategori
-      const cat = getRowCategory(r);
+      const cat = getRowCategory(r, cfg);
       categoryCount[cat] = (categoryCount[cat] || 0) + 1;
       if (!categoryRows[cat]) categoryRows[cat] = [];
       categoryRows[cat].push(r);
@@ -204,8 +224,8 @@ export default function OverviewView({ data = {}, period, onOpenList, onSelectRo
       let vA = cell(a, sortCol);
       let vB = cell(b, sortCol);
       if (sortCol === cfg.i.date) {
-        vA = new Date(vA).getTime() || 0;
-        vB = new Date(vB).getTime() || 0;
+        vA = parseDateVal(cell(a, sortCol, ''))?.getTime() || 0;
+        vB = parseDateVal(cell(b, sortCol, ''))?.getTime() || 0;
       }
       if (vA < vB) return sortAsc ? -1 : 1;
       if (vA > vB) return sortAsc ? 1 : -1;
@@ -215,10 +235,11 @@ export default function OverviewView({ data = {}, period, onOpenList, onSelectRo
 
   // Pagination
   const totalPages = Math.ceil(sorted.length / pageSize) || 1;
+  const safePage = Math.min(page, totalPages);
   const paginatedRows = useMemo(() => {
-    const start = (page - 1) * pageSize;
+    const start = (safePage - 1) * pageSize;
     return sorted.slice(start, start + pageSize);
-  }, [sorted, page, pageSize]);
+  }, [sorted, safePage, pageSize]);
 
   const handleSort = (colIdx) => {
     if (sortCol === colIdx) {
@@ -288,24 +309,25 @@ export default function OverviewView({ data = {}, period, onOpenList, onSelectRo
     }
   };
 
-  // Distinct Filter Options
+  // Distinct Filter Options (konsisten dengan validRows & normalisasi status/kategori)
   const distinctStatuses = useMemo(() => {
     const s = new Set();
-    rawRows.forEach((r) => {
-      const v = cell(r, cfg.i.status).trim();
-      if (v && v !== '-' && v.toUpperCase() !== 'NULL') s.add(v);
+    validRows.forEach((r) => {
+      s.add(getRowStatus(r, cfg));
     });
     return Array.from(s);
-  }, [rawRows, cfg]);
+  }, [validRows, cfg]);
 
   const distinctCategories = useMemo(() => {
     const c = new Set();
-    rawRows.forEach((r) => {
-      const cat = getRowCategory(r);
+    validRows.forEach((r) => {
+      const cat = getRowCategory(r, cfg);
       if (cat) c.add(cat);
     });
     return Array.from(c);
-  }, [rawRows]);
+  }, [validRows, cfg]);
+
+  const isFilterActive = categoryFilter !== 'ALL' || statusFilter !== 'ALL' || search.trim() !== '';
 
   return (
     <div className="space-y-5 anim-in">
@@ -608,7 +630,11 @@ export default function OverviewView({ data = {}, period, onOpenList, onSelectRo
               Daftar Antrean &amp; Eksekusi Job Aktif
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Menampilkan <b className="text-blue-600 dark:text-cyan-300">{sorted.length.toLocaleString('id-ID')} pekerjaan</b> &bull; Klik baris untuk detail lengkap
+              Menampilkan <b className="text-blue-600 dark:text-cyan-300">{sorted.length.toLocaleString('id-ID')} pekerjaan</b>
+              {isFilterActive && validRows.length !== sorted.length ? (
+                <span> dari {validRows.length.toLocaleString('id-ID')} total</span>
+              ) : null}
+              {' '}&bull; Klik baris untuk detail lengkap
             </p>
           </div>
 
@@ -685,7 +711,7 @@ export default function OverviewView({ data = {}, period, onOpenList, onSelectRo
                     onClick={() => onSelectRow?.('job_active', row)}
                     className="cursor-pointer"
                   >
-                    <td className="text-slate-500 dark:text-slate-400 font-mono font-bold">{(page - 1) * pageSize + idx + 1}</td>
+                    <td className="text-slate-500 dark:text-slate-400 font-mono font-bold">{(safePage - 1) * pageSize + idx + 1}</td>
                     {(cfg?.headers || []).map((hName, colIdx) => {
                       const val = Array.isArray(row)
                         ? (row[colIdx] !== undefined && row[colIdx] !== null ? row[colIdx] : '')
@@ -693,7 +719,7 @@ export default function OverviewView({ data = {}, period, onOpenList, onSelectRo
 
                       // Kategori
                       if (colIdx === cfg?.i?.category) {
-                        const displayCat = val && val !== '-' && String(val).toUpperCase() !== 'NULL' ? val : getRowCategory(row);
+                        const displayCat = val && val !== '-' && String(val).toUpperCase() !== 'NULL' ? val : getRowCategory(row, cfg);
                         return (
                           <td key={colIdx} className="whitespace-nowrap">
                             <span className={`badge ${getCategoryBadgeClass(displayCat)} font-bold`}>
@@ -705,7 +731,7 @@ export default function OverviewView({ data = {}, period, onOpenList, onSelectRo
 
                       // Status Badge
                       if (colIdx === cfg?.i?.status) {
-                        const str = String(val || 'ANTRI');
+                        const str = getRowStatus(row, cfg);
                         return (
                           <td key={colIdx} className="whitespace-nowrap">
                             <span className={`badge ${getStatusBadgeClass(str)} font-bold`}>
@@ -733,9 +759,17 @@ export default function OverviewView({ data = {}, period, onOpenList, onSelectRo
                         );
                       }
 
+                      if (colIdx === cfg?.i?.date) {
+                        return (
+                          <td key={colIdx} className="whitespace-nowrap text-slate-800 dark:text-slate-200">
+                            {fmtDate(val)}
+                          </td>
+                        );
+                      }
+
                       return (
                         <td key={colIdx} className={`whitespace-nowrap ${colIdx === cfg?.i?.id ? 'font-bold text-slate-900 dark:text-white font-mono' : 'text-slate-800 dark:text-slate-200'}`}>
-                          {colIdx === cfg?.i?.date ? (val && String(val).toUpperCase() !== 'NULL' ? fmtDate(val) : '—') : (val !== '' && val !== null && val !== undefined ? String(val) : '—')}
+                          {val !== '' && val !== null && val !== undefined ? String(val) : '—'}
                         </td>
                       );
                     })}
@@ -756,19 +790,19 @@ export default function OverviewView({ data = {}, period, onOpenList, onSelectRo
         {/* Pagination Control */}
         <div className="flex items-center justify-between pt-2 text-xs text-slate-500 dark:text-slate-400">
           <span>
-            Halaman <b className="text-slate-900 dark:text-white">{page}</b> dari <b className="text-slate-900 dark:text-white">{totalPages}</b>
+            Halaman <b className="text-slate-900 dark:text-white">{safePage}</b> dari <b className="text-slate-900 dark:text-white">{totalPages}</b>
           </span>
           <div className="flex items-center gap-1.5">
             <button
-              disabled={page === 1}
-              onClick={() => setPage(page - 1)}
+              disabled={safePage === 1}
+              onClick={() => setPage(safePage - 1)}
               className="btn-secondary !py-1 !px-2.5 text-xs disabled:opacity-40 rounded-lg"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <button
-              disabled={page === totalPages}
-              onClick={() => setPage(page + 1)}
+              disabled={safePage === totalPages}
+              onClick={() => setPage(safePage + 1)}
               className="btn-secondary !py-1 !px-2.5 text-xs disabled:opacity-40 rounded-lg"
             >
               <ChevronRight className="w-4 h-4" />

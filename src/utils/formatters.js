@@ -118,6 +118,15 @@ const isEmptyTimeVal = (val) => {
   return s === '-' || s === '—' || upper === 'NULL' || upper === 'UNDEFINED';
 };
 
+// Deteksi epoch default Google Sheets (1899-12-30 / 1899-12-31) yang hanya membawa nilai jam
+export const isSpreadsheetEpochDate = (val) => {
+  if (!val) return false;
+  if (val instanceof Date) {
+    return !isNaN(val.getTime()) && (val.getFullYear() === 1899 || val.getUTCFullYear() === 1899);
+  }
+  return /^1899-12-3[01](?:[T\s]|$)/.test(String(val).trim());
+};
+
 export const isMidnightDefaultTimestamp = (val) => {
   if (!val) return false;
   return /[T ]00:00:00/.test(String(val).trim());
@@ -220,7 +229,7 @@ export const formatStartTime = (val) => {
 
 export const fmtStartTime = formatStartTime;
 
-// Pembacaan fallback field: row.start_time || row.jam_mulai || row.created_at (skip midnight default T00:00:00 pada created_at)
+// Pembacaan konsisten start_time (hanya start_time / alias jam_mulai, tanpa fallback ke created_at)
 export const getRowStartTime = (row, cfg) => {
   if (!row) return '';
   if (Array.isArray(row)) {
@@ -240,11 +249,6 @@ export const getRowStartTime = (row, cfg) => {
 
     const jamMulai = readKey('jam_mulai');
     if (!isEmptyTimeVal(jamMulai)) return jamMulai;
-
-    const createdAt = readKey('created_at');
-    if (!isEmptyTimeVal(createdAt) && !isMidnightDefaultTimestamp(createdAt)) {
-      return createdAt;
-    }
 
     const idx = cfg?.i?.start_time;
     if (idx !== undefined && idx !== null && idx >= 0) {
@@ -277,7 +281,7 @@ export const countBy = (arr = [], keyFn = (x) => x) => {
 
 // Parser Tanggal yang Andal (Format ISO, Timestamp, YYYY-MM-DD, DD/MM/YYYY, D/M/YYYY)
 export const parseDateVal = (val) => {
-  if (!val) return null;
+  if (isEmptyTimeVal(val) || isSpreadsheetEpochDate(val)) return null;
   if (val instanceof Date && !isNaN(val)) return val;
   const s = String(val).trim();
 
@@ -340,17 +344,17 @@ export const endOfDay = (d) => {
 
 // Format Tanggal Tampilan Indonesia (05 Jan 2026)
 export const fmtDate = (d) => {
-  if (!d) return '-';
+  if (isEmptyTimeVal(d) || isSpreadsheetEpochDate(d)) return '—';
   const parsed = parseDateVal(d);
-  if (!parsed) return String(d);
+  if (!parsed) return '—';
   return parsed.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
 // Format Tanggal DD/MM/YYYY
 export const fmtDDMMYYYY = (d) => {
-  if (!d) return '--/--/----';
+  if (isEmptyTimeVal(d) || isSpreadsheetEpochDate(d)) return '--/--/----';
   const parsed = parseDateVal(d);
-  if (!parsed) return String(d);
+  if (!parsed) return '--/--/----';
   const day = String(parsed.getDate()).padStart(2, '0');
   const month = String(parsed.getMonth() + 1).padStart(2, '0');
   const year = parsed.getFullYear();
@@ -360,7 +364,7 @@ export const fmtDDMMYYYY = (d) => {
 // Format Rentang Periode
 // Format YYYY-MM-DD berbasis zona waktu lokal
 export const formatYMD = (val) => {
-  if (!val) return '';
+  if (isEmptyTimeVal(val) || isSpreadsheetEpochDate(val)) return '';
   if (typeof val === 'string') {
     const s = val.trim();
     if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.substring(0, 10);
